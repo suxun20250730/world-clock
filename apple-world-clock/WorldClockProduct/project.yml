@@ -1,0 +1,69 @@
+name: WorldClockProduct
+options:
+  bundleIdPrefix: com.second.worldclock
+  deploymentTarget:
+    iOS: "16.0"
+    macOS: "13.0"
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    PRODUCT_NAME: "$(TARGET_NAME)"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+packages:
+  apple-world-clock:
+    path: ..
+targets:
+  WorldClockiOS:
+    type: application
+    platform: iOS
+    sources:
+      - path: AppShared
+      - path: iOSApp
+      - path: Resources
+    dependencies:
+      - package: apple-world-clock
+        product: apple-world-clock
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.second.worldclock.ios
+        CODE_SIGN_STYLE: Automatic
+        INFOPLIST_KEY_CFBundleDisplayName: WorldClock
+        INFOPLIST_KEY_UILaunchScreen_Generation: true
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: true
+        GENERATE_INFOPLIST_FILE: true
+
+  WorldClockmacOS:
+    type: application
+    platform: macOS
+    sources:
+      - path: AppShared
+      - path: macOSApp
+      - path: Resources
+    dependencies:
+      - package: apple-world-clock
+        product: apple-world-clock
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.second.worldclock.macos
+        GENERATE_INFOPLIST_FILE: true
+        INFOPLIST_KEY_CFBundleDisplayName: WorldClockMac
+        CODE_SIGN_ENTITLEMENTS: macOSApp/WorldClockmacOS.entitlements
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGN_IDENTITY: "-"
+
+  WorldClockWidgetExtension:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widget
+    dependencies:
+      - package: apple-world-clock
+        product: apple-world-clock
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: false
+        INFOPLIST_FILE: Widget/Info.plist
+        PRODUCT_BUNDLE_IDENTIFIER: com.second.worldclock.ios.widget
+        CODE_SIGN_STYLE: Automatic
