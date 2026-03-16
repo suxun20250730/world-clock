@@ -1,5 +1,30 @@
 import Foundation
 
+public struct CityContactPreview: Equatable, Sendable {
+    public let visibleContacts: [CityContact]
+    public let overflowCount: Int
+
+    public init(visibleContacts: [CityContact], overflowCount: Int) {
+        self.visibleContacts = visibleContacts
+        self.overflowCount = overflowCount
+    }
+
+    public static func make(from contacts: [CityContact], limit: Int = 2) -> CityContactPreview {
+        let safeLimit = max(0, limit)
+        let sorted = contacts.sorted { lhs, rhs in
+            if lhs.sortOrder == rhs.sortOrder {
+                return lhs.label < rhs.label
+            }
+            return lhs.sortOrder < rhs.sortOrder
+        }
+        let visible = Array(sorted.prefix(safeLimit))
+        return CityContactPreview(
+            visibleContacts: visible,
+            overflowCount: max(0, sorted.count - visible.count)
+        )
+    }
+}
+
 public struct CityClockSnapshot: Equatable, Sendable {
     public let city: CityClock
     public let dayLabel: String

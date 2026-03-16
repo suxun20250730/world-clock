@@ -87,26 +87,192 @@ final class AppleWorldClockTests: XCTestCase {
                 dayLabel: "Yesterday",
                 offsetHours: -12,
                 localTimeText: "14:46",
-                suitability: .best
+                suitability: .best,
+                remoteHour: 14
             ),
             CityClockSnapshot(
                 city: CityClock(countryNameZh: "英国", cityNameEn: "London", timeZoneID: "Europe/London"),
                 dayLabel: "Yesterday",
                 offsetHours: -8,
                 localTimeText: "18:46",
-                suitability: .avoid
+                suitability: .avoid,
+                remoteHour: 18
             ),
             CityClockSnapshot(
                 city: CityClock(countryNameZh: "日本", cityNameEn: "Tokyo", timeZoneID: "Asia/Tokyo"),
                 dayLabel: "Today",
                 offsetHours: 1,
                 localTimeText: "03:46",
-                suitability: .okay
+                suitability: .okay,
+                remoteHour: 3
             )
         ]
 
         XCTAssertEqual(WorldClockSummary.sharedAwakeCount(snapshots), 2)
         XCTAssertEqual(WorldClockSummary.topSharedAwakeCities(snapshots), ["美国 - New York", "日本 - Tokyo"])
+    }
+
+    func testCityClockDecodesStructuredContacts() throws {
+        let data = """
+        {
+          "id": "00000000-0000-0000-0000-000000000001",
+          "countryNameZh": "英国",
+          "cityNameEn": "London",
+          "timeZoneID": "Europe/London",
+          "contacts": [
+            {
+              "id": "00000000-0000-0000-0000-000000000101",
+              "label": "工作群",
+              "platform": "telegram",
+              "target": "london_team",
+              "sortOrder": 0
+            }
+          ]
+        }
+        """.data(using: .utf8)!
+
+        let city = try JSONDecoder().decode(CityClock.self, from: data)
+
+        XCTAssertEqual(city.contacts.count, 1)
+        XCTAssertEqual(city.contacts.first?.label, "工作群")
+        XCTAssertEqual(city.contacts.first?.platform, .telegram)
+        XCTAssertEqual(city.contacts.first?.target, "london_team")
+    }
+
+    func testWorldClockSettingsDecodesContactDisplayStyle() throws {
+        let data = """
+        {
+          "localAwake": {
+            "startHour": 9,
+            "endHour": 1
+          },
+          "cityDefaultAwake": {
+            "startHour": 8,
+            "endHour": 23
+          },
+          "pinnedCityIDs": [],
+          "timeFontSize": 56,
+          "contactDisplayStyle": "icon"
+        }
+        """.data(using: .utf8)!
+
+        let settings = try JSONDecoder().decode(WorldClockSettings.self, from: data)
+
+        XCTAssertEqual(settings.contactDisplayStyle, .icon)
+    }
+
+    func testContactPlatformBuildsLaunchURLForDiscord() {
+        XCTAssertEqual(ContactPlatform.discord.launchURL(target: "design-room")?.absoluteString, "discord://")
+    }
+
+    func testContactPlatformBuildsLaunchURLForDiscordInviteLink() {
+        XCTAssertEqual(
+            ContactPlatform.discord.launchURL(target: "https://discord.gg/teamroom")?.absoluteString,
+            "discord://"
+        )
+    }
+
+    func testContactPlatformBuildsLaunchURLForDiscordUserID() {
+        XCTAssertEqual(
+            ContactPlatform.discord.launchURL(target: "123456789012345678")?.absoluteString,
+            "discord://"
+        )
+    }
+
+    func testContactPlatformBuildsLaunchURLForTelegramUsername() {
+        XCTAssertEqual(
+            ContactPlatform.telegram.launchURL(target: "@london_team")?.absoluteString,
+            "tg://resolve?domain=london_team"
+        )
+    }
+
+    func testContactPlatformBuildsLaunchURLForTelegramTMeLink() {
+        XCTAssertEqual(
+            ContactPlatform.telegram.launchURL(target: "https://t.me/london_team")?.absoluteString,
+            "tg://resolve?domain=london_team"
+        )
+    }
+
+    func testContactPlatformBuildsLaunchURLForTelegramPhone() {
+        XCTAssertEqual(
+            ContactPlatform.telegram.launchURL(target: "+86 13800138000")?.absoluteString,
+            "tg://resolve?phone=8613800138000"
+        )
+    }
+
+    func testContactPlatformBuildsLaunchURLForWhatsAppPhone() {
+        XCTAssertEqual(
+            ContactPlatform.whatsapp.launchURL(target: "+86 138-0013-8000")?.absoluteString,
+            "whatsapp://"
+        )
+    }
+
+    func testContactPlatformFallsBackToWhatsAppAppLaunch() {
+        XCTAssertEqual(
+            ContactPlatform.whatsapp.launchURL(target: "@alex_friend")?.absoluteString,
+            "whatsapp://"
+        )
+    }
+
+    func testContactPlatformBuildsLaunchURLForWhatsAppApiLink() {
+        XCTAssertEqual(
+            ContactPlatform.whatsapp.launchURL(target: "https://api.whatsapp.com/send?phone=8613800138000")?.absoluteString,
+            "whatsapp://"
+        )
+    }
+
+    func testContactPlatformBuildsLaunchURLForWhatsAppGroupLink() {
+        XCTAssertEqual(
+            ContactPlatform.whatsapp.launchURL(target: "https://chat.whatsapp.com/ABCDefGhIjK")?.absoluteString,
+            "whatsapp://"
+        )
+    }
+
+    func testContactPlatformBuildsLaunchURLForVKLink() {
+        XCTAssertEqual(
+            ContactPlatform.vk.launchURL(target: "https://vk.com/id123456")?.absoluteString,
+            "vk://"
+        )
+    }
+
+    func testContactPlatformBuildsLaunchURLForInstagramUsername() {
+        XCTAssertEqual(
+            ContactPlatform.instagram.launchURL(target: "@design_friend")?.absoluteString,
+            "instagram://"
+        )
+    }
+
+    func testBeijingRelativeOffsetLabelFormatsNegativeOffset() {
+        let date = makeDate(year: 2026, month: 3, day: 16, hour: 12, minute: 0)
+        let label = TimeZoneOffsetFormatter.beijingRelativeOffsetLabel(
+            for: TimeZone(identifier: "America/New_York")!,
+            now: date
+        )
+
+        XCTAssertEqual(label, "北京时间 -12")
+    }
+
+    func testBeijingRelativeOffsetLabelFormatsPositiveOffset() {
+        let date = makeDate(year: 2026, month: 3, day: 16, hour: 12, minute: 0)
+        let label = TimeZoneOffsetFormatter.beijingRelativeOffsetLabel(
+            for: TimeZone(identifier: "Asia/Tokyo")!,
+            now: date
+        )
+
+        XCTAssertEqual(label, "北京时间 +1")
+    }
+
+    func testContactPreviewReturnsFirstTwoContactsAndOverflowCount() {
+        let contacts = [
+            CityContact(label: "工作群", platform: .telegram, target: "group", sortOrder: 0),
+            CityContact(label: "同事A", platform: .wechat, target: "alice", sortOrder: 1),
+            CityContact(label: "Discord", platform: .discord, target: "design-room", sortOrder: 2)
+        ]
+
+        let preview = CityContactPreview.make(from: contacts, limit: 2)
+
+        XCTAssertEqual(preview.visibleContacts.map(\.label), ["工作群", "同事A"])
+        XCTAssertEqual(preview.overflowCount, 1)
     }
 
     private func makeDate(

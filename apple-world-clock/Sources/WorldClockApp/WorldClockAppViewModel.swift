@@ -11,6 +11,7 @@ final class WorldClockAppViewModel: ObservableObject {
     @Published var cityAwakeStart = 8
     @Published var cityAwakeEnd = 23
     @Published var timeFontSize: Double = 56
+    @Published var contactDisplayStyle: ContactDisplayStyle = .text
 
     private let store = WorldClockStore()
 
@@ -35,7 +36,8 @@ final class WorldClockAppViewModel: ObservableObject {
             localAwake: state.settings.localAwake,
             cityDefaultAwake: state.settings.cityDefaultAwake,
             pinnedCityIDs: nextPinned,
-            timeFontSize: state.settings.timeFontSize
+            timeFontSize: state.settings.timeFontSize,
+            contactDisplayStyle: state.settings.contactDisplayStyle
         )
         state = WorldClockState(
             cities: state.cities.filter { $0.id != id },
@@ -50,7 +52,8 @@ final class WorldClockAppViewModel: ObservableObject {
             localAwake: AwakeWindow(startHour: localAwakeStart, endHour: localAwakeEnd),
             cityDefaultAwake: AwakeWindow(startHour: cityAwakeStart, endHour: cityAwakeEnd),
             pinnedCityIDs: state.settings.pinnedCityIDs,
-            timeFontSize: timeFontSize
+            timeFontSize: timeFontSize,
+            contactDisplayStyle: contactDisplayStyle
         )
         state = WorldClockState(cities: state.cities, settings: settings)
         recalculateSnapshots()
@@ -72,24 +75,69 @@ final class WorldClockAppViewModel: ObservableObject {
             localAwake: state.settings.localAwake,
             cityDefaultAwake: state.settings.cityDefaultAwake,
             pinnedCityIDs: nextPinned,
-            timeFontSize: state.settings.timeFontSize
+            timeFontSize: state.settings.timeFontSize,
+            contactDisplayStyle: state.settings.contactDisplayStyle
         )
         state = WorldClockState(cities: state.cities, settings: nextSettings)
         recalculateSnapshots()
         persist()
     }
 
-    func updateCityNote(id: UUID, note: String) {
-        let normalized = note.trimmingCharacters(in: .whitespacesAndNewlines)
-        let value = normalized.isEmpty ? nil : normalized
+    func addContact(
+        to cityID: UUID,
+        label: String,
+        platform: ContactPlatform,
+        target: String
+    ) {
+        let trimmedLabel = label.trimmingCharacters(in: .whitespacesAndNewlines)
+        let normalizedTarget = platform.normalizedTarget(target)
+        guard !trimmedLabel.isEmpty,
+              platform.targetValidationError(normalizedTarget) == nil else { return }
+
         let nextCities = state.cities.map { city -> CityClock in
-            guard city.id == id else { return city }
+            guard city.id == cityID else { return city }
+            let nextContacts = city.contacts + [
+                CityContact(
+                    label: trimmedLabel,
+                    platform: platform,
+                    target: normalizedTarget,
+                    sortOrder: city.contacts.count
+                )
+            ]
             return CityClock(
                 id: city.id,
                 countryNameZh: city.countryNameZh,
                 cityNameEn: city.cityNameEn,
                 timeZoneID: city.timeZoneID,
-                note: value
+                contacts: nextContacts
+            )
+        }
+        state = WorldClockState(cities: nextCities, settings: state.settings)
+        recalculateSnapshots()
+        persist()
+    }
+
+    func removeContact(cityID: UUID, contactID: UUID) {
+        let nextCities = state.cities.map { city -> CityClock in
+            guard city.id == cityID else { return city }
+            let nextContacts = city.contacts
+                .filter { $0.id != contactID }
+                .enumerated()
+                .map { index, contact in
+                    CityContact(
+                        id: contact.id,
+                        label: contact.label,
+                        platform: contact.platform,
+                        target: contact.target,
+                        sortOrder: index
+                    )
+                }
+            return CityClock(
+                id: city.id,
+                countryNameZh: city.countryNameZh,
+                cityNameEn: city.cityNameEn,
+                timeZoneID: city.timeZoneID,
+                contacts: nextContacts
             )
         }
         state = WorldClockState(cities: nextCities, settings: state.settings)
@@ -103,6 +151,36 @@ final class WorldClockAppViewModel: ObservableObject {
         state = WorldClockState(cities: next, settings: state.settings)
         recalculateSnapshots()
         persist()
+    }
+
+    func city(id: UUID) -> CityClock? {
+        state.cities.first { $0.id == id }
+    }
+
+    func recentTargets(
+        for platform: ContactPlatform,
+        excludingCityID: UUID? = nil,
+        limit: Int = 6
+    ) -> [String] {
+        var seen = Set<String>()
+        var result: [String] = []
+
+        for city in state.cities.reversed() {
+            if let excludingCityID, city.id == excludingCityID {
+                continue
+            }
+            for contact in city.contacts.reversed() where contact.platform == platform {
+                let value = contact.target.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !value.isEmpty, !seen.contains(value) else { continue }
+                seen.insert(value)
+                result.append(value)
+                if result.count >= limit {
+                    return result
+                }
+            }
+        }
+
+        return result
     }
 
     func refreshNow() {
@@ -129,5 +207,6 @@ final class WorldClockAppViewModel: ObservableObject {
         cityAwakeStart = state.settings.cityDefaultAwake.startHour
         cityAwakeEnd = state.settings.cityDefaultAwake.endHour
         timeFontSize = state.settings.timeFontSize
+        contactDisplayStyle = state.settings.contactDisplayStyle
     }
 }
